@@ -10,3 +10,8 @@ resources:
                         schema: { type: array, maxItems: 3, items: { type: string } }
                     limit:
                         schema: { type: integer, maximum: 50 }
+                    'order[title]':
+                        filter: Pierotto\ApiPlatformUtils\Tests\Functional\App\Service\DirectionFilter
+                    'order[own]':
+                        filter: Pierotto\ApiPlatformUtils\Tests\Functional\App\Service\DirectionFilter
+                        schema: { type: string, enum: [up, down] }

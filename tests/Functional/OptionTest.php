@@ -8,6 +8,7 @@ use ApiPlatform\Metadata\Post;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Pierotto\ApiPlatformUtils\ApiPlatformUtilsBundle;
 use Pierotto\ApiPlatformUtils\Message\BodyIdentityDenormalizer;
+use Pierotto\ApiPlatformUtils\Metadata\FilterSchemaMetadataCollectionFactory;
 use Pierotto\ApiPlatformUtils\Serializer\IntegerTotalItemsNormalizer;
 use Pierotto\ApiPlatformUtils\Serializer\JsonLdEncoderFactory;
 use Pierotto\ApiPlatformUtils\Serializer\RequestBodyDenormalizer;
@@ -33,6 +34,7 @@ final class OptionTest extends ApiTestCase
             BodyIdentityDenormalizer::class,
             EmptyBodyProvider::class,
             StrictIntegerUriVariableTransformer::class,
+            FilterSchemaMetadataCollectionFactory::class,
             'pierotto_api_platform_utils.yaml_parameter_validation',
             IntegerTotalItemsNormalizer::class,
             RequestBodyDenormalizer::class,
