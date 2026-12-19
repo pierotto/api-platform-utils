@@ -45,7 +45,8 @@ final readonly class EmptyBodyProvider implements ProviderInterface
 
     private function fillEmptyBody(HttpOperation $operation, Request $request): void
     {
-        if (!\in_array($request->getMethod(), ['POST', 'PUT', 'PATCH'], true)
+        // Not a PUT: it replaces the whole record, so `{}` would erase whatever is not required.
+        if (!\in_array($request->getMethod(), ['POST', 'PATCH'], true)
             || false === $operation->canDeserialize()
             || '' !== $request->getContent()) {
             return;
