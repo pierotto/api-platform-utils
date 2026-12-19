@@ -1,0 +1,73 @@
+{
+    "name": "pierotto/api-platform-utils",
+    "description": "Symfony bundle with shared helpers for API Platform: typed URI variable, query and request parsing, message binding and PHPStan rules.",
+    "keywords": [
+        "symfony",
+        "api platform",
+        "bundle",
+        "phpstan"
+    ],
+    "type": "symfony-bundle",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Petr Gala"
+        }
+    ],
+    "require": {
+        "php": ">=8.5",
+        "api-platform/metadata": "^5.0.14",
+        "api-platform/serializer": "^5.0.14",
+        "api-platform/state": "^5.0.14",
+        "api-platform/symfony": "^5.0.14",
+        "symfony/config": "^8.1",
+        "symfony/dependency-injection": "^8.1",
+        "symfony/http-foundation": "^8.1",
+        "symfony/http-kernel": "^8.1",
+        "symfony/polyfill-php86": "^1.36",
+        "symfony/serializer": "^8.1",
+        "symfony/uid": "^8.1"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.75",
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^13.0",
+        "symfony/browser-kit": "^8.1",
+        "symfony/framework-bundle": "^8.1",
+        "symfony/messenger": "^8.1",
+        "symfony/security-bundle": "^8.1",
+        "symfony/twig-bundle": "^8.1",
+        "symfony/validator": "^8.1",
+        "symfony/yaml": "^8.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Pierotto\\ApiPlatformUtils\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Pierotto\\ApiPlatformUtils\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "phpstan": "phpstan analyse --memory-limit=1G",
+        "cs": "php-cs-fixer fix --dry-run --diff",
+        "cs-fix": "php-cs-fixer fix"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "extra": {
+        "phpstan": {
+            "includes": [
+                "extension.neon"
+            ]
+        }
+    },
+    "suggest": {
+        "phpstan/phpstan": "To forbid reading the raw input around the helpers (extension.neon).",
+        "symfony/messenger": "To have messages built from URI variables for operations without a body."
+    }
+}
