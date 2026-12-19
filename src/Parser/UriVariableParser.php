@@ -48,12 +48,17 @@ final readonly class UriVariableParser
 
     /**
      * The format of an id is not checked: the repository answers 404 for a malformed one.
+     *
+     * @return non-empty-string
      */
     public function getString(string $key): string
     {
         return $this->getStringOrNull($key) ?? throw MissingUriVariableException::create($key);
     }
 
+    /**
+     * @return non-empty-string|null
+     */
     public function getStringOrNull(string $key): ?string
     {
         $value = $this->read($key);

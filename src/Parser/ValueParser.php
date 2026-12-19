@@ -57,6 +57,8 @@ final class ValueParser
 
     /**
      * Invalid UTF-8 and a null byte are refused: a database or a JSON response would fail on them.
+     *
+     * @return non-empty-string|null
      */
     public static function text(mixed $value): ?string
     {

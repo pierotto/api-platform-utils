@@ -87,19 +87,24 @@ final readonly class QueryParser
 
     /**
      * Trimmed; a blank one counts as missing.
+     *
+     * @return non-empty-string
      */
     public function getString(string $key): string
     {
         return $this->getStringOrNull($key) ?? throw InvalidParameterException::missing($key);
     }
 
+    /**
+     * @return non-empty-string|null
+     */
     public function getStringOrNull(string $key): ?string
     {
         return $this->parse($key, ValueParser::text(...));
     }
 
     /**
-     * @return non-empty-list<string>
+     * @return non-empty-list<non-empty-string>
      */
     public function getStrings(string $key): array
     {
@@ -107,7 +112,7 @@ final readonly class QueryParser
     }
 
     /**
-     * @return non-empty-list<string>|null
+     * @return non-empty-list<non-empty-string>|null
      */
     public function getStringsOrNull(string $key): ?array
     {
