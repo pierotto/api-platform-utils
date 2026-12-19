@@ -231,9 +231,21 @@ final class OptionTest extends ApiTestCase
         $this->boot(['empty_body_as_object' => true]);
 
         $this->assertStatus(422, $this->request('POST', '/books'));
-        $this->assertStatus(422, $this->request('PUT', '/books/5'));
         $this->assertStatus(422, $this->request('PATCH', '/books/5'));
         self::assertSame([], $this->handledMessages());
+    }
+
+    #[DataProvider('provideModes')]
+    public function testAPutWithoutABodyIsRefused(bool $symfonyListeners): void
+    {
+        $this->boot(['empty_body_as_object' => true], $symfonyListeners);
+
+        // Nothing in this message is required, so an empty one would pass and erase the record.
+        $this->assertStatus(415, $this->request('PUT', '/shelves/01ARZ3NDEKTSV4RRFFQ69G5FAV'));
+        $this->assertStatus(400, $this->request('PUT', '/shelves/01ARZ3NDEKTSV4RRFFQ69G5FAV', '', self::JSON_LD));
+        self::assertSame([], $this->handledMessages());
+        // An empty object the client did send is its own decision.
+        $this->assertStatus(202, $this->request('PUT', '/shelves/01ARZ3NDEKTSV4RRFFQ69G5FAV', '{}', self::JSON_LD));
     }
 
     public function testABodyWithoutOrWithAnotherContentTypeIsStillA415(): void

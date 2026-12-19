@@ -35,7 +35,7 @@ final class EmptyBodyProviderTest extends TestCase
         $operation = new Post(inputFormats: ['xml' => ['text/xml'], 'jsonld' => ['application/ld+json']]);
 
         yield 'POST' => ['POST', $operation, '{}'];
-        yield 'PUT' => ['PUT', $operation, '{}'];
+        yield 'PUT' => ['PUT', $operation, ''];
         yield 'PATCH' => ['PATCH', $operation, '{}'];
         yield 'DELETE' => ['DELETE', $operation, ''];
         yield 'GET' => ['GET', $operation, ''];

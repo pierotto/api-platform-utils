@@ -53,7 +53,7 @@ final class ApiPlatformUtilsBundle extends AbstractBundle
                     ->defaultFalse()
                 ->end()
                 ->booleanNode('empty_body_as_object')
-                    ->info('Read a POST, PUT or PATCH without any body as {}. Needs SameSite=Lax or Strict on the cookies that sign a user in.')
+                    ->info('Read a POST or PATCH without any body as {}. Needs SameSite=Lax or Strict on the cookies that sign a user in.')
                     ->defaultFalse()
                 ->end()
                 ->booleanNode('strict_integer_ids')
