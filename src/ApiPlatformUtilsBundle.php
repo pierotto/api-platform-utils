@@ -10,6 +10,7 @@ use Pierotto\ApiPlatformUtils\DependencyInjection\CheckJsonLdFormatPass;
 use Pierotto\ApiPlatformUtils\Message\BodyIdentityDenormalizer;
 use Pierotto\ApiPlatformUtils\Message\UriVariableMessageProcessor;
 use Pierotto\ApiPlatformUtils\Message\UriVariablesDenormalizer;
+use Pierotto\ApiPlatformUtils\Metadata\FilterSchemaMetadataCollectionFactory;
 use Pierotto\ApiPlatformUtils\Parser\ContextRequestParserFactory;
 use Pierotto\ApiPlatformUtils\Parser\QueryParserFactory;
 use Pierotto\ApiPlatformUtils\Parser\UriVariableParserFactory;
@@ -109,6 +110,11 @@ final class ApiPlatformUtilsBundle extends AbstractBundle
         }
 
         if (true === $config['validate_yaml_parameters']) {
+            // Inside the validation below, which turns the schema into constraints.
+            $services->set(FilterSchemaMetadataCollectionFactory::class)
+                ->decorate('api_platform.metadata.resource.metadata_collection_factory', null, -4)
+                ->args([service('.inner'), service('api_platform.filter_locator')]);
+
             // API Platform's own copy runs before YAML is read, so those parameters never get their
             // constraints. This one is the outermost and skips a parameter that already has some.
             $services->set('pierotto_api_platform_utils.yaml_parameter_validation', ParameterValidationResourceMetadataCollectionFactory::class)

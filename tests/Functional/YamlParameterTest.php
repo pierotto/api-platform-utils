@@ -42,6 +42,21 @@ final class YamlParameterTest extends ApiTestCase
         // Holds the gap of API Platform that the option fills. Once this fails, the option can go.
         $this->assertStatus(200, $this->request('GET', '/yaml-probe?limit=51'));
         $this->assertStatus(200, $this->request('GET', '/yaml-probe?urls[]=a&urls[]=a&urls[]=a&urls[]=a'));
+        $this->assertStatus(200, $this->request('GET', '/yaml-probe?order[title]=foo'));
+    }
+
+    #[DataProvider('provideModes')]
+    public function testTheOptionValidatesTheSchemaOfTheFilter(bool $symfonyListeners): void
+    {
+        $this->boot(['validate_yaml_parameters' => true], $symfonyListeners);
+
+        $this->assertStatus(422, $this->request('GET', '/yaml-probe?order[title]=foo'));
+        $this->assertStatus(422, $this->request('GET', '/yaml-probe?order[title]='));
+        $this->assertStatus(422, $this->request('GET', '/yaml-probe?order[title][]=asc'));
+        $this->assertStatus(200, $this->request('GET', '/yaml-probe?order[title]=desc'));
+        // The schema declared in YAML wins over the one of the filter.
+        $this->assertStatus(422, $this->request('GET', '/yaml-probe?order[own]=asc'));
+        $this->assertStatus(200, $this->request('GET', '/yaml-probe?order[own]=up'));
     }
 
     #[DataProvider('provideModes')]
