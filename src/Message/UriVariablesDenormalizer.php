@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pierotto\ApiPlatformUtils\Message;
 
 use ApiPlatform\Metadata\HttpOperation;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\DenormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
@@ -28,6 +29,12 @@ final class UriVariablesDenormalizer implements DenormalizerInterface, Denormali
      */
     public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): mixed
     {
+        // With `use_symfony_listeners` and `read: false` API Platform drops a malformed UUID or ULID
+        // without an error, and the message would reach its handler with no id.
+        if ([] === $context['uri_variables'] && $context['operation'] instanceof HttpOperation && [] !== ($context['operation']->getUriVariables() ?? [])) {
+            throw new NotFoundHttpException('Invalid uri variables.');
+        }
+
         $object = $this->denormalizer->denormalize($data, $type, $format, [self::ALREADY_CALLED => true] + $context);
 
         if (\is_object($object) && \is_array($context['uri_variables'] ?? null)) {
@@ -45,7 +52,7 @@ final class UriVariablesDenormalizer implements DenormalizerInterface, Denormali
         $operation = $context['operation'] ?? null;
 
         return !isset($context[self::ALREADY_CALLED])
-            && [] !== ($context['uri_variables'] ?? [])
+            && isset($context['uri_variables'])
             && $operation instanceof HttpOperation
             && false !== ($operation->getMessenger() ?? false);
     }
