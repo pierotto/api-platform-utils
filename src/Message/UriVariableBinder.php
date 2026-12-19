@@ -6,10 +6,14 @@ namespace Pierotto\ApiPlatformUtils\Message;
 
 use Pierotto\ApiPlatformUtils\Exception\InvalidParameterException;
 use Pierotto\ApiPlatformUtils\Parser\ValueParser;
+use Symfony\Component\Uid\Ulid;
+use Symfony\Component\Uid\Uuid;
 
 /**
- * Writes URI variables onto the public properties of the same name. The only place that writes a
- * property by its name.
+ * Writes URI variables onto the public properties of a message of the same name. The only place
+ * that writes a property by its name.
+ *
+ * @internal
  */
 final class UriVariableBinder
 {
@@ -25,54 +29,81 @@ final class UriVariableBinder
             }
 
             $property = new \ReflectionProperty($message, $name);
-            if ($property->isStatic() || !$property->isPublic()) {
-                continue;
+
+            // Skipping it would leave the message with the value from the request body. It throws
+            // before it looks at any value, so the mistake shows on the first call.
+            if (!self::isWritable($property)) {
+                throw new \LogicException(\sprintf('Property %s::$%s is named after a URI variable, so it must be public and writable.', $message::class, $name));
             }
 
-            if ($property->isReadOnly()) {
-                self::assertAlreadyBound($message, $property, $value);
-
-                continue;
-            }
-
-            // An entity guards its id this way; it is loaded by that id, not given it.
-            if ($property->isPrivateSet() || $property->isProtectedSet()) {
-                continue;
-            }
-
-            $property->setValue($message, self::cast($property, $value));
+            $property->setValue($message, self::convert($property, $value));
         }
     }
 
-    private static function cast(\ReflectionProperty $property, mixed $value): mixed
+    private static function isWritable(\ReflectionProperty $property): bool
     {
-        $type = $property->getType();
-        $typeName = $type instanceof \ReflectionNamedType ? $type->getName() : null;
+        return $property->isPublic()
+            && !$property->isStatic()
+            && !$property->isReadOnly()
+            && !$property->isPrivateSet()
+            && !$property->isProtectedSet()
+            && (!$property->isVirtual() || $property->hasHook(\PropertyHookType::Set));
+    }
 
-        if (\is_object($value) && null !== $typeName && \is_a($value, $typeName)) {
-            return $value;
+    private static function convert(\ReflectionProperty $property, mixed $value): mixed
+    {
+        $type = $property->getSettableType();
+        $types = $type instanceof \ReflectionUnionType ? $type->getTypes() : [$type];
+        $supported = false;
+
+        foreach ($types as $candidate) {
+            if (null !== $candidate && !$candidate instanceof \ReflectionNamedType) {
+                continue;
+            }
+
+            $name = $candidate?->getName() ?? 'mixed';
+            if (\is_object($value) && $value instanceof $name) {
+                return $value;
+            }
+
+            $converter = self::converter($name);
+            if (null === $converter) {
+                continue;
+            }
+
+            $supported = true;
+            $converted = $converter($value);
+            if (null !== $converted) {
+                return $converted;
+            }
         }
 
-        if ('int' === $typeName) {
-            return ValueParser::int($value) ?? throw InvalidParameterException::invalid($property->getName());
+        if (!$supported) {
+            throw new \LogicException(\sprintf('Property %s::$%s is named after a URI variable, but a URI variable cannot be converted to its type %s.', $property->getDeclaringClass()->getName(), $property->getName(), $type ?? 'mixed'));
         }
 
-        return \is_scalar($value) || $value instanceof \Stringable
-            ? (string) $value
-            : throw InvalidParameterException::invalid($property->getName());
+        throw InvalidParameterException::invalid($property->getName());
     }
 
     /**
-     * A readonly property cannot take the value from the URL, and staying silent would leave the
-     * message with none, or with the one from the request body.
+     * @return (\Closure(mixed): mixed)|null answers null for a malformed value
      */
-    private static function assertAlreadyBound(object $message, \ReflectionProperty $property, mixed $value): void
+    private static function converter(string $type): ?\Closure
     {
-        if ($property->isInitialized($message) && $property->getValue($message) === self::cast($property, $value)) {
-            return;
-        }
+        return match (true) {
+            'int' === $type => ValueParser::int(...),
+            'string' === $type, 'mixed' === $type => ValueParser::text(...),
+            'float' === $type => ValueParser::float(...),
+            'bool' === $type => ValueParser::bool(...),
+            \is_a($type, \BackedEnum::class, true) => static fn (mixed $value): ?\BackedEnum => ValueParser::enum($value, $type),
+            \is_a($type, Uuid::class, true) => static function (mixed $value) use ($type): ?Uuid {
+                $uuid = ValueParser::uuid($value);
 
-        throw new \LogicException(\sprintf('Property %s::$%s is named after a URI variable, so it must not be readonly.', $message::class, $property->getName()));
+                return $uuid instanceof $type ? $uuid : null;
+            },
+            \is_a($type, Ulid::class, true) => ValueParser::ulid(...),
+            default => null,
+        };
     }
 
     private function __construct()

@@ -25,6 +25,11 @@ final class NoRawContextAccessRuleTest extends RuleTestCase
             ['Do not read $context[\'filters\'] directly, use QueryParserFactory.', 17],
             ['Do not read $context[\'uri_variables\'] directly, use UriVariableParserFactory.', 18],
             ['Do not read $context[\'request\'] directly, use ContextRequestParserFactory.', 19],
+            ['Do not read $uriVariables[...] directly, use UriVariableParserFactory.', 42],
+            ['Do not read $context[\'filters\'] directly, use QueryParserFactory.', 43],
+            ['Do not read $context[\'request\'] directly, use ContextRequestParserFactory.', 44],
+            ['Do not read $uriVariables in a loop directly, use UriVariableParserFactory.', 47],
+            ['Do not read $context in a loop directly, use the parser factories.', 49],
         ]);
     }
 
@@ -46,6 +51,11 @@ final class NoRawContextAccessRuleTest extends RuleTestCase
         $this->excludePaths = ['*/Api/Reader.php'];
 
         $this->analyse([__DIR__ . '/Fixture/Infrastructure/Api/Reader.php'], []);
+    }
+
+    public static function getAdditionalConfigFiles(): array
+    {
+        return [...parent::getAdditionalConfigFiles(), __DIR__ . '/../../extension.neon'];
     }
 
     protected function getRule(): Rule

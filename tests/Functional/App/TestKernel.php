@@ -22,6 +22,8 @@ final class TestKernel extends Kernel
     public function __construct(
         private readonly array $options = [],
         private readonly bool $symfonyListeners = false,
+        private readonly bool $messenger = true,
+        private readonly string $format = 'jsonld',
     ) {
         // Without debug, so that a 500 looks the way a client sees it.
         parent::__construct('test', false);
@@ -39,7 +41,7 @@ final class TestKernel extends Kernel
 
     public function getCacheDir(): string
     {
-        return $this->getProjectDir() . '/var/cache/' . self::MAJOR_VERSION . self::MINOR_VERSION . '_' . \md5(\serialize([$this->options, $this->symfonyListeners]));
+        return $this->getProjectDir() . '/var/cache/' . self::MAJOR_VERSION . self::MINOR_VERSION . '_' . \md5(\serialize([$this->options, $this->symfonyListeners, $this->messenger, $this->format]));
     }
 
     public function getLogDir(): string
@@ -57,13 +59,14 @@ final class TestKernel extends Kernel
             'php_errors' => ['log' => false],
             'router' => ['utf8' => true],
             'validation' => ['email_validation_mode' => 'html5'],
-            'messenger' => ['buses' => ['messenger.bus.default' => []]],
+            'messenger' => $this->messenger ? ['buses' => ['messenger.bus.default' => []]] : false,
         ]);
         $container->extension('api_platform', [
             'title' => 'Test',
-            'formats' => ['jsonld' => ['application/ld+json']],
+            'formats' => 'jsonld' === $this->format ? ['jsonld' => ['application/ld+json']] : ['json' => ['application/json']],
             'patch_formats' => ['json' => ['application/merge-patch+json']],
-            'docs_formats' => ['jsonld' => ['application/ld+json']],
+            'docs_formats' => 'jsonld' === $this->format ? ['jsonld' => ['application/ld+json']] : ['json' => ['application/json']],
+            'messenger' => $this->messenger,
             'enable_docs' => false,
             'use_symfony_listeners' => $this->symfonyListeners,
             'serializer' => ['hydra_prefix' => false],

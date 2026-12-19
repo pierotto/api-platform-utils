@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pierotto\ApiPlatformUtils;
 
 use ApiPlatform\Symfony\Messenger\Processor;
+use Pierotto\ApiPlatformUtils\DependencyInjection\CheckJsonLdFormatPass;
 use Pierotto\ApiPlatformUtils\Message\BodyIdentityDenormalizer;
 use Pierotto\ApiPlatformUtils\Message\UriVariableMessageProcessor;
 use Pierotto\ApiPlatformUtils\Message\UriVariablesDenormalizer;
@@ -26,6 +27,12 @@ use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 
 final class ApiPlatformUtilsBundle extends AbstractBundle
 {
+    public function build(ContainerBuilder $container): void
+    {
+        // Before the decorators are resolved, which would fail with an error about a service.
+        $container->addCompilerPass(new CheckJsonLdFormatPass());
+    }
+
     public function configure(DefinitionConfigurator $definition): void
     {
         $definition->rootNode()
@@ -57,7 +64,7 @@ final class ApiPlatformUtilsBundle extends AbstractBundle
         $services = $container->services();
 
         $services->set(ContextRequestParserFactory::class)->args([service('request_stack')]);
-        $services->set(QueryParserFactory::class)->args([service(ContextRequestParserFactory::class)]);
+        $services->set(QueryParserFactory::class)->args([service(ContextRequestParserFactory::class), service('request_stack')]);
         $services->set(UriVariableParserFactory::class);
 
         // Above the normalizers of an application, which default to 0: the URL has the last word.
@@ -77,7 +84,7 @@ final class ApiPlatformUtilsBundle extends AbstractBundle
         }
 
         if (true === $config['preserve_zero_fraction']) {
-            $services->set('pierotto_api_platform_utils.jsonld_encoder', \ApiPlatform\Serializer\JsonEncoder::class)
+            $services->set(CheckJsonLdFormatPass::ENCODER, \ApiPlatform\Serializer\JsonEncoder::class)
                 ->factory([JsonLdEncoderFactory::class, 'create'])
                 ->decorate('api_platform.jsonld.encoder');
             $services->set(IntegerTotalItemsNormalizer::class)
@@ -87,7 +94,7 @@ final class ApiPlatformUtilsBundle extends AbstractBundle
 
         if (true === $config['empty_body_as_object']) {
             $services->set(EmptyBodyProvider::class)
-                ->decorate('api_platform.state_provider.content_negotiation', null, -100)
+                ->decorate('api_platform.state_provider.content_negotiation')
                 ->args([service('.inner')]);
         }
     }

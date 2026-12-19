@@ -16,6 +16,8 @@ use Symfony\Component\Uid\Uuid;
 final readonly class UriVariableParser
 {
     /**
+     * @internal created by {@see UriVariableParserFactory}
+     *
      * @param array<array-key, mixed> $uriVariables
      */
     public function __construct(
@@ -29,7 +31,8 @@ final readonly class UriVariableParser
     }
 
     /**
-     * An identifier, so anything below 1 is invalid.
+     * A numeric identifier, so anything below 1 is invalid. API Platform has already cast a
+     * variable linked to an int: a malformed one arrives as 0 or as the digits it starts with.
      */
     public function getInt(string $key): int
     {
@@ -55,11 +58,7 @@ final readonly class UriVariableParser
     {
         $value = $this->read($key);
 
-        if (null === $value || \is_string($value)) {
-            return $value;
-        }
-
-        return \is_int($value) || $value instanceof \Stringable ? (string) $value : throw InvalidParameterException::invalid($key);
+        return null === $value ? null : ValueParser::text($value) ?? throw InvalidParameterException::invalid($key);
     }
 
     public function getUuid(string $key): Uuid

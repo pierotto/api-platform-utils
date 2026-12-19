@@ -13,6 +13,8 @@ use Symfony\Component\HttpFoundation\Request;
  * Lets a client send a write with no body at all where API Platform would answer 415 for the
  * missing `Content-Type`. Wraps content negotiation, which is what reads that header.
  *
+ * @internal
+ *
  * @implements ProviderInterface<object>
  */
 final readonly class EmptyBodyProvider implements ProviderInterface

@@ -26,10 +26,10 @@ abstract class ApiTestCase extends TestCase
     /**
      * @param array<string, bool> $options
      */
-    final protected function boot(array $options = [], bool $symfonyListeners = false): TestKernel
+    final protected function boot(array $options = [], bool $symfonyListeners = false, bool $messenger = true, string $format = 'jsonld'): TestKernel
     {
         $this->kernel?->shutdown();
-        $this->kernel = new TestKernel($options, $symfonyListeners);
+        $this->kernel = new TestKernel($options, $symfonyListeners, $messenger, $format);
         $this->kernel->boot();
 
         return $this->kernel;

@@ -69,6 +69,8 @@ final class UriVariableParserTest extends TestCase
         foreach (['abc', '5abc', '0', '-5', '5.5', \PHP_INT_MAX . '0', 0, -5, ['5'], Uuid::fromString(self::UUID)] as $i => $value) {
             yield 'int #' . $i => ['int', $value];
         }
+        yield 'string that is not UTF-8' => ['string', "\xFF"];
+        yield 'string with a null byte' => ['string', "a\0"];
         yield 'string from an array' => ['string', ['a']];
         yield 'string from an object' => ['string', new \stdClass()];
         yield 'malformed uuid' => ['uuid', 'abc'];

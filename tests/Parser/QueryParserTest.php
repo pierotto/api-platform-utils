@@ -131,6 +131,28 @@ final class QueryParserTest extends TestCase
         }
     }
 
+    #[DataProvider('provideBrokenText')]
+    public function testBrokenTextIsRefusedByEveryTextGetter(string $value): void
+    {
+        $query = new QueryParser(['key' => $value]);
+
+        foreach (['getString', 'getStringOrNull', 'getStrings', 'getStringsOrNull'] as $getter) {
+            $this->assertRefused('Parameter "key" has an invalid value.', static fn (): mixed => $query->{$getter}('key'));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideBrokenText(): iterable
+    {
+        yield 'not UTF-8' => ["a\xFF"];
+        yield 'null byte inside' => ["a\0b"];
+        yield 'null byte at the end' => ["a\0"];
+        yield 'null byte alone' => ["\0"];
+        yield 'in a list' => ["a,\0"];
+    }
+
     public function testTheExceptionSaysWhichParameterAndNoValue(): void
     {
         try {
@@ -168,6 +190,9 @@ final class QueryParserTest extends TestCase
         yield 'unknown column' => [['password' => 'asc'], $default];
         yield 'unknown column with any direction' => [['password' => 'x'], $default];
         yield 'first known column' => [['password' => 'asc', 'date' => 'asc', 'name' => 'asc'], ['b.createdAt', \SortDirection::Ascending]];
+        yield 'empty direction' => [['name' => ''], $default];
+        yield 'blank direction' => [['name' => ' '], $default];
+        yield 'empty direction before another column' => [['name' => '', 'date' => 'asc'], ['b.createdAt', \SortDirection::Ascending]];
         yield 'list instead of a map' => [['asc'], $default];
     }
 
@@ -192,7 +217,6 @@ final class QueryParserTest extends TestCase
     {
         yield 'text' => ['name'];
         yield 'direction' => [['name' => 'up']];
-        yield 'empty direction' => [['name' => '']];
         yield 'direction as an array' => [['name' => ['asc']]];
     }
 

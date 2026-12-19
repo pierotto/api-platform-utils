@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Pierotto\ApiPlatformUtils\Message;
 
+use ApiPlatform\Metadata\HttpOperation;
 use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\DenormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 
 /**
  * Without this, `PATCH /books/{id}` reaches its handler with an empty id, or with the one the
- * client put in the body. Runs for the root object only: the flag stays in the context of nested
- * ones.
+ * client put in the body. Runs for a message only: API Platform loads an entity by the URL
+ * itself, and a property of it that shares the name of a URI variable belongs to the client. The
+ * flag stays in the context of nested objects, so they are left alone.
+ *
+ * @internal
  */
 final class UriVariablesDenormalizer implements DenormalizerInterface, DenormalizerAwareInterface
 {
@@ -38,7 +42,12 @@ final class UriVariablesDenormalizer implements DenormalizerInterface, Denormali
      */
     public function supportsDenormalization(mixed $data, string $type, ?string $format = null, array $context = []): bool
     {
-        return !isset($context[self::ALREADY_CALLED]) && [] !== ($context['uri_variables'] ?? []);
+        $operation = $context['operation'] ?? null;
+
+        return !isset($context[self::ALREADY_CALLED])
+            && [] !== ($context['uri_variables'] ?? [])
+            && $operation instanceof HttpOperation
+            && false !== ($operation->getMessenger() ?? false);
     }
 
     /**

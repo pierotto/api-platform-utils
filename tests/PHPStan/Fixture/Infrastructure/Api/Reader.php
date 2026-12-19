@@ -32,9 +32,39 @@ final class Reader
             $context[$key],
             $other->query,
             $request->headers,
-            $stack->getMainRequest(),
+            $stack->getParentRequest(),
             $this->getCurrentRequest(),
         ];
+    }
+
+    public function destructured(array $uriVariables, array $context, array $other): void
+    {
+        ['id' => $id] = $uriVariables;
+        ['filters' => $filters, 'groups' => $groups] = $context;
+        ['request' => ['id' => $nested]] = $context;
+        ['filters' => $allowed] = $other;
+        ['groups' => $allowed] = $context;
+        foreach ($uriVariables as $value) {
+        }
+        foreach ($context as $value) {
+        }
+        foreach ($other as $value) {
+        }
+    }
+
+    public function written(array $uriVariables, array $context): array
+    {
+        $uriVariables['id'] = 5;
+        $context['filters'] = [];
+        $context['filters']['id'] = 5;
+        unset($context['request'], $uriVariables['id'], $context['filters']['id']);
+
+        return [$uriVariables, $context];
+    }
+
+    public function otherWays(Request $request, RequestStack $stack): array
+    {
+        return [$stack->getMainRequest(), $request->getQueryString()];
     }
 
     private function getCurrentRequest(): array

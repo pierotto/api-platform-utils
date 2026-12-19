@@ -4,15 +4,23 @@ declare(strict_types=1);
 
 namespace Pierotto\ApiPlatformUtils\Tests\Functional;
 
+use ApiPlatform\Metadata\Post;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Pierotto\ApiPlatformUtils\ApiPlatformUtilsBundle;
 use Pierotto\ApiPlatformUtils\Message\BodyIdentityDenormalizer;
 use Pierotto\ApiPlatformUtils\Serializer\IntegerTotalItemsNormalizer;
+use Pierotto\ApiPlatformUtils\Serializer\JsonLdEncoderFactory;
 use Pierotto\ApiPlatformUtils\Serializer\RequestBodyDenormalizer;
 use Pierotto\ApiPlatformUtils\State\EmptyBodyProvider;
+use Pierotto\ApiPlatformUtils\Tests\Functional\App\Resource\Greedy;
+use Pierotto\ApiPlatformUtils\Tests\Functional\App\Resource\PlainNote;
 use Pierotto\ApiPlatformUtils\Tests\Functional\App\Resource\RefreshCatalogue;
 use Pierotto\ApiPlatformUtils\Tests\Functional\App\Resource\ReviewBook;
 use Pierotto\ApiPlatformUtils\Tests\Functional\App\Resource\SaveBook;
+use Pierotto\ApiPlatformUtils\Tests\Functional\App\Resource\Shipment;
+use Pierotto\ApiPlatformUtils\Tests\Functional\App\Service\TagProvider;
+use Pierotto\ApiPlatformUtils\Tests\Functional\App\Status;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 
@@ -108,6 +116,67 @@ final class OptionTest extends ApiTestCase
 
         $this->assertStatus(202, $this->request('POST', '/reviews', '{"book": "/books/7"}', self::JSON_LD));
         self::assertSame(7, $this->reviewedBookId());
+    }
+
+    public function testValuesInsideTheBodyMayBeScalar(): void
+    {
+        $this->boot(['reject_scalar_body' => true]);
+
+        $this->assertStatus(202, $this->request('POST', '/shipments', '{"owner": "' . TagProvider::ID . '", "sentAt": "2026-01-02", "status": "draft", "address": {"city": "Brno"}}', self::JSON_LD));
+        $message = $this->handledMessages()[0] ?? null;
+        self::assertInstanceOf(Shipment::class, $message);
+        self::assertSame(TagProvider::ID, (string) $message->owner);
+        self::assertSame('2026-01-02', $message->sentAt?->format('Y-m-d'));
+        self::assertSame(Status::Draft, $message->status);
+        self::assertSame('Brno', $message->address?->city);
+    }
+
+    public function testAScalarBodyIsRefusedBeforeADenormalizerOfTheApplication(): void
+    {
+        $this->boot(['reject_scalar_body' => true]);
+
+        $this->assertStatus(400, $this->request('POST', '/greedy', '"text"', self::JSON_LD));
+    }
+
+    public function testTheIdentityIsDroppedBeforeADenormalizerOfTheApplication(): void
+    {
+        $this->boot(['strip_body_identity' => true]);
+
+        $this->assertStatus(202, $this->request('POST', '/greedy', '{"id": 9}', self::JSON_LD));
+        self::assertEquals([new Greedy()], $this->handledMessages());
+    }
+
+    public function testTheIdentityOfAWriteWithoutMessengerIsKept(): void
+    {
+        $this->boot(['strip_body_identity' => true]);
+
+        $this->assertStatus(201, $this->request('POST', '/notes', '{"id": 9}', self::JSON_LD));
+        $note = $this->handledMessages()[0] ?? null;
+        self::assertInstanceOf(PlainNote::class, $note);
+        self::assertSame(9, $note->id);
+    }
+
+    public function testOnlyTheClassOfTheOperationLosesItsIdentity(): void
+    {
+        $denormalizer = new BodyIdentityDenormalizer();
+        $context = ['operation' => new Post(class: SaveBook::class, messenger: true)];
+
+        self::assertTrue($denormalizer->supportsDenormalization([], SaveBook::class, context: $context));
+        self::assertFalse($denormalizer->supportsDenormalization([], SaveBook::class . '[]', context: $context));
+        self::assertFalse($denormalizer->supportsDenormalization([], Greedy::class, context: $context));
+    }
+
+    public function testPreservingZeroFractionsNeedsJsonLd(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('api_platform_utils.preserve_zero_fraction');
+
+        $this->boot(['preserve_zero_fraction' => true], format: 'json');
+    }
+
+    public function testTheEncoderStaysSafeToEmbedInHtml(): void
+    {
+        self::assertSame('"\\u003Ca\\u003E \\u0026 \\u0022\\u0027 á"', JsonLdEncoderFactory::create()->encode('<a> & "\' á', 'jsonld'));
     }
 
     public function testAWholeFloatLosesItsFractionByDefault(): void

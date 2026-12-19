@@ -55,6 +55,49 @@ final class ValueParser
         return \is_string($value) && Ulid::isValid($value) ? Ulid::fromString($value) : null;
     }
 
+    /**
+     * Invalid UTF-8 and a null byte are refused: a database or a JSON response would fail on them.
+     */
+    public static function text(mixed $value): ?string
+    {
+        if (\is_int($value) || \is_float($value) || $value instanceof \Stringable) {
+            $value = (string) $value;
+        }
+
+        return \is_string($value) && '' !== $value && !\str_contains($value, "\0") && 1 === \preg_match('//u', $value) ? $value : null;
+    }
+
+    public static function float(mixed $value): ?float
+    {
+        $text = self::text($value);
+        if (null === $text || 1 !== \preg_match('/^-?\d+(\.\d+)?([eE][+-]?\d+)?$/D', $text)) {
+            return null;
+        }
+
+        $float = (float) $text;
+
+        return \is_finite($float) ? $float : null;
+    }
+
+    public static function bool(mixed $value): ?bool
+    {
+        return \is_scalar($value) ? \filter_var($value, \FILTER_VALIDATE_BOOL, \FILTER_NULL_ON_FAILURE) : null;
+    }
+
+    /**
+     * @template T of \BackedEnum
+     *
+     * @param class-string<T> $enum
+     *
+     * @return T|null
+     */
+    public static function enum(mixed $value, string $enum): ?\BackedEnum
+    {
+        $text = self::text($value);
+
+        return \array_find($enum::cases(), static fn (\BackedEnum $case): bool => (string) $case->value === $text);
+    }
+
     private function __construct()
     {
     }

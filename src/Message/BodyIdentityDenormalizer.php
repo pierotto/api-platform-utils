@@ -10,9 +10,11 @@ use Symfony\Component\Serializer\Normalizer\DenormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 
 /**
- * Drops `id`, `@id` and `@var` from the body of a write that goes to Messenger. A message is
+ * Drops `id`, `@id` and `@type` from the body of a write that goes to Messenger. A message is
  * never loaded from the database, so an `id` in a POST could only turn a create into an update,
  * and an `@id` sent back from a previous read makes API Platform load a resource of another class.
+ *
+ * @internal
  */
 final class BodyIdentityDenormalizer implements DenormalizerInterface, DenormalizerAwareInterface
 {

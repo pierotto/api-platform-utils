@@ -13,6 +13,8 @@ use Symfony\Component\Serializer\Encoder\JsonEncoder;
  * API Platform's `jsonld` encoder writes the float 5.0 as `5`, so the JSON type of a field follows
  * its value. The flag that prevents it is buried in the constructor of the inner encoder, hence a
  * new encoder; the other flags are API Platform's own.
+ *
+ * @internal
  */
 final class JsonLdEncoderFactory
 {

@@ -9,6 +9,8 @@ use ApiPlatform\Metadata\HeaderParameter;
 use ApiPlatform\Metadata\Parameters;
 use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\State\ParameterNotFound;
+use ApiPlatform\State\Util\RequestParser;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Pierotto\ApiPlatformUtils\Exception\InvalidParameterException;
 use Pierotto\ApiPlatformUtils\Exception\UndeclaredQueryParameterException;
@@ -42,6 +44,63 @@ final class QueryParserFactoryTest extends TestCase
     public function testAControllerReadsItsRequest(): void
     {
         self::assertSame([1, 2], $this->factory()->createFromRequest(Request::create('/?ids=1,2'))->getIds('ids'));
+    }
+
+    public function testAKeyWithADotIsKept(): void
+    {
+        $request = Request::create('/?branch.id=5&a%20b=6&c.d%5Be.f%5D=7&5=8&=9');
+        foreach ([$this->factory()->createFromRequest($request), $this->factory()->createFromContext(['request' => $request])] as $query) {
+            self::assertSame(5, $query->getId('branch.id'));
+            self::assertSame(6, $query->getId('a b'));
+            self::assertSame(7, $query->getId('c.d[e.f]'));
+            self::assertSame(8, $query->getId('5'));
+        }
+    }
+
+    #[DataProvider('provideQueryStrings')]
+    public function testAQueryIsParsedTheWayApiPlatformDoesIt(string $queryString): void
+    {
+        // @phpstan-ignore staticMethod.internalClass (the point is to match it)
+        $expected = RequestParser::parseRequestParams($queryString);
+        $request = new Request(server: ['QUERY_STRING' => $queryString]);
+
+        self::assertEquals(new QueryParser($expected), $this->factory()->createFromRequest($request));
+    }
+
+    /**
+     * @return iterable<array{string}>
+     */
+    public static function provideQueryStrings(): iterable
+    {
+        yield ['a=1&b=2'];
+        yield ['a.b=1&a_b=2'];
+        yield ['ids%5B%5D=1&ids[]=2'];
+        yield ['date%5Bafter%5D=2026-01-01&date[before]=2026-02-01'];
+        yield ['q=a+b%26c%3Dd'];
+        yield ['flag&a='];
+        yield ['a=1&a=2'];
+        yield ['12=a&%C3%A1=b'];
+    }
+
+    public function testARequestWithoutAQueryString(): void
+    {
+        self::assertFalse($this->factory()->createFromRequest(Request::create('/'))->has('id'));
+        self::assertSame(5, $this->factory()->createFromRequest(Request::create('/', 'GET', ['id' => 5]))->getId('id'));
+        self::assertSame(5, $this->factory()->createFromRequest(new Request(['id' => '5']))->getId('id'));
+    }
+
+    public function testANestedKeyIsReadByItsName(): void
+    {
+        $query = $this->factory()->createFromContext(['filters' => ['date' => ['after' => '2026-01-02', 'before' => 'x'], 'text' => 'a']]);
+
+        self::assertSame('2026-01-02', $query->getDateOrNull('date[after]')?->format('Y-m-d'));
+        self::assertNull($query->getDateOrNull('date[on]'));
+        self::assertNull($query->getDateOrNull('text[after]'));
+        self::assertTrue($query->has('date[before]'));
+
+        $this->expectException(InvalidParameterException::class);
+        $this->expectExceptionMessage('Parameter "date[before]" has an invalid value.');
+        $query->getDateOrNull('date[before]');
     }
 
     public function testTheRequestComesFromTheContextOrTheStack(): void
@@ -134,20 +193,61 @@ final class QueryParserFactoryTest extends TestCase
         self::assertSame(['b.id', \SortDirection::Descending], $notSent->getSort('order', $sortable, 'b.id'));
     }
 
+    public function testTheOrderInTheUrlDecidesAndNotTheOneOfTheDeclaration(): void
+    {
+        $sortable = ['name' => 'b.name', 'date' => 'b.date'];
+        $request = Request::create('/?order[date]=desc&order[name]=asc');
+        $parameters = [
+            'order[name]' => new QueryParameter()->withValue('asc'),
+            'order[date]' => new QueryParameter()->withValue('desc'),
+        ];
+
+        $declared = $this->declared($parameters, $request)->getSort('order', $sortable, 'b.id');
+
+        self::assertSame(['b.date', \SortDirection::Descending], $declared);
+        self::assertSame($this->factory()->createFromRequest($request)->getSort('order', $sortable, 'b.id'), $declared);
+    }
+
+    public function testAnOrderSentByTheClientGoesBeforeADefaultOne(): void
+    {
+        $query = $this->declared([
+            'order[name]' => new QueryParameter(default: 'asc'),
+            'order[date]' => new QueryParameter()->withValue('desc'),
+        ], Request::create('/?order[date]=desc'));
+
+        self::assertSame(['date', \SortDirection::Descending], $query->getSort('order', ['name' => 'name', 'date' => 'date'], 'id'));
+    }
+
+    public function testAnOrderDeclaredBothWaysIsNotLost(): void
+    {
+        $key = new QueryParameter()->withValue('asc');
+        $missing = new QueryParameter()->withValue(new ParameterNotFound());
+        $whole = new QueryParameter()->withValue(['date' => 'desc', 'name' => 'asc']);
+
+        foreach ([['order[name]' => $key, 'order' => $missing], ['order' => $missing, 'order[name]' => $key]] as $parameters) {
+            self::assertSame(['name', \SortDirection::Ascending], $this->declared($parameters)->getSort('order', ['name' => 'name'], 'id'));
+        }
+        foreach ([['order[name]' => $key, 'order' => $whole], ['order' => $whole, 'order[name]' => $key]] as $parameters) {
+            self::assertSame(['date', \SortDirection::Descending], $this->declared($parameters)->getSort('order', ['name' => 'name', 'date' => 'date'], 'id'));
+        }
+    }
+
     /**
      * @param array<string, QueryParameter|HeaderParameter> $parameters
      */
-    private function declared(array $parameters): QueryParser
+    private function declared(array $parameters, ?Request $request = null): QueryParser
     {
         foreach ($parameters as $key => $parameter) {
             $parameters[$key] = $parameter->withKey($key);
         }
 
-        return $this->factory()->createFromOperation(new Get(name: 'books', parameters: new Parameters($parameters)));
+        return $this->factory($request)->createFromOperation(new Get(name: 'books', parameters: new Parameters($parameters)));
     }
 
-    private function factory(): QueryParserFactory
+    private function factory(?Request $request = null): QueryParserFactory
     {
-        return new QueryParserFactory(new ContextRequestParserFactory(new RequestStack()));
+        $requestStack = new RequestStack(null === $request ? [] : [$request]);
+
+        return new QueryParserFactory(new ContextRequestParserFactory($requestStack), $requestStack);
     }
 }

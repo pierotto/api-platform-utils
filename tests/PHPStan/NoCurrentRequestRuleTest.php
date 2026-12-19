@@ -20,8 +20,9 @@ final class NoCurrentRequestRuleTest extends RuleTestCase
     public function testTheApiLayer(): void
     {
         $this->analyse([__DIR__ . '/Fixture/Infrastructure/Api/Reader.php'], [
-            ['Do not call RequestStack::getCurrentRequest(), use ContextRequestParserFactory.', 22],
-            ['Do not call RequestStack::getCurrentRequest(), use ContextRequestParserFactory.', 23],
+            ['Do not take the request from RequestStack, use ContextRequestParserFactory.', 22],
+            ['Do not take the request from RequestStack, use ContextRequestParserFactory.', 23],
+            ['Do not take the request from RequestStack, use ContextRequestParserFactory.', 67],
         ]);
     }
 

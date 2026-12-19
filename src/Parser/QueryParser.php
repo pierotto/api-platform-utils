@@ -17,6 +17,8 @@ use Symfony\Component\Uid\Uuid;
 final readonly class QueryParser
 {
     /**
+     * @internal created by {@see QueryParserFactory}
+     *
      * @param array<array-key, mixed> $values
      * @param array<array-key, true> $lists keys whose value may be an array of items
      * @param array<array-key, true>|null $declared the only keys that may be read, null for any
@@ -93,7 +95,7 @@ final readonly class QueryParser
 
     public function getStringOrNull(string $key): ?string
     {
-        return $this->parse($key, self::text(...));
+        return $this->parse($key, ValueParser::text(...));
     }
 
     /**
@@ -109,7 +111,7 @@ final readonly class QueryParser
      */
     public function getStringsOrNull(string $key): ?array
     {
-        return $this->parseList($key, self::text(...));
+        return $this->parseList($key, ValueParser::text(...));
     }
 
     public function getInt(string $key): int
@@ -129,16 +131,7 @@ final readonly class QueryParser
 
     public function getFloatOrNull(string $key): ?float
     {
-        return $this->parse($key, static function (mixed $value): ?float {
-            $text = self::text($value);
-            if (null === $text || 1 !== \preg_match('/^-?\d+(\.\d+)?([eE][+-]?\d+)?$/D', $text)) {
-                return null;
-            }
-
-            $float = (float) $text;
-
-            return \is_finite($float) ? $float : null;
-        });
+        return $this->parse($key, ValueParser::float(...));
     }
 
     /**
@@ -157,7 +150,7 @@ final readonly class QueryParser
     public function getDecimalOrNull(string $key): ?string
     {
         return $this->parse($key, static function (mixed $value): ?string {
-            $text = self::text($value);
+            $text = ValueParser::text($value);
 
             return null !== $text && \is_numeric($text) && 1 === \preg_match('/^-?\d+(\.\d+)?$/D', $text) ? $text : null;
         });
@@ -173,9 +166,7 @@ final readonly class QueryParser
      */
     public function getBoolOrNull(string $key): ?bool
     {
-        return $this->parse($key, static fn (mixed $value): ?bool => \is_scalar($value)
-            ? \filter_var($value, \FILTER_VALIDATE_BOOL, \FILTER_NULL_ON_FAILURE)
-            : null);
+        return $this->parse($key, ValueParser::bool(...));
     }
 
     /**
@@ -233,7 +224,7 @@ final readonly class QueryParser
      */
     public function getEnumOrNull(string $key, string $enum): ?\BackedEnum
     {
-        return $this->parse($key, static fn (mixed $value): ?\BackedEnum => self::enum($value, $enum));
+        return $this->parse($key, static fn (mixed $value): ?\BackedEnum => ValueParser::enum($value, $enum));
     }
 
     /**
@@ -257,12 +248,13 @@ final readonly class QueryParser
      */
     public function getEnumsOrNull(string $key, string $enum): ?array
     {
-        return $this->parseList($key, static fn (mixed $value): ?\BackedEnum => self::enum($value, $enum));
+        return $this->parseList($key, static fn (mixed $value): ?\BackedEnum => ValueParser::enum($value, $enum));
     }
 
     /**
      * Resolves `order[<column>]=asc|desc` against the columns that may be sorted by. An unknown
-     * column falls back to the default: the order does not change which rows come back.
+     * column falls back to the default: the order does not change which rows come back. Sorts by
+     * one column, the first one in the query that it knows.
      *
      * @param array<string, string> $sortable the name in the query => the column to sort by
      *
@@ -277,7 +269,8 @@ final readonly class QueryParser
 
         foreach ($order as $name => $direction) {
             $column = $sortable[$name] ?? null;
-            if (null === $column) {
+            $direction = self::trim($direction);
+            if (null === $column || null === $direction || '' === $direction) {
                 continue;
             }
 
@@ -324,8 +317,8 @@ final readonly class QueryParser
         }
 
         $items = [];
-        foreach (\is_array($value) ? $value : \explode(',', self::text($value) ?? '') as $item) {
-            $item = $parser(\is_string($item) ? \trim($item) : $item) ?? throw InvalidParameterException::invalid($key);
+        foreach (\is_array($value) ? $value : \explode(',', ValueParser::text($value) ?? '') as $item) {
+            $item = $parser(self::trim($item)) ?? throw InvalidParameterException::invalid($key);
             if (!\in_array($item, $items, true)) {
                 $items[] = $item;
             }
@@ -340,30 +333,33 @@ final readonly class QueryParser
             throw UndeclaredQueryParameterException::create($key, $this->operationName);
         }
 
-        $value = $this->values[$key] ?? null;
-        if (\is_string($value)) {
-            $value = \trim($value);
-        }
+        $value = self::trim($this->values[$key] ?? $this->readNested($key));
 
         return '' === $value || [] === $value ? null : $value;
     }
 
-    private static function text(mixed $value): ?string
+    /**
+     * `date[after]` is the key `after` of the array `date`.
+     */
+    private function readNested(string $key): mixed
     {
-        return (\is_string($value) && '' !== $value) || \is_int($value) || \is_float($value) ? (string) $value : null;
+        if (1 !== \preg_match('/^([^\[\]]+)((?:\[[^\[\]]+\])+)$/D', $key, $parts)) {
+            return null;
+        }
+
+        $value = $this->values[$parts[1]] ?? null;
+        foreach (\explode('][', \substr($parts[2], 1, -1)) as $name) {
+            $value = \is_array($value) ? $value[$name] ?? null : null;
+        }
+
+        return $value;
     }
 
     /**
-     * @template T of \BackedEnum
-     *
-     * @param class-string<T> $enum
-     *
-     * @return T|null
+     * Unlike `trim()` alone, leaves a null byte in place to be refused.
      */
-    private static function enum(mixed $value, string $enum): ?\BackedEnum
+    private static function trim(mixed $value): mixed
     {
-        $text = self::text($value);
-
-        return \array_find($enum::cases(), static fn (\BackedEnum $case): bool => (string) $case->value === $text);
+        return \is_string($value) ? \trim($value, " \t\n\r\v") : $value;
     }
 }

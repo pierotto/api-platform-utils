@@ -32,6 +32,8 @@ return (new PhpCsFixer\Config())
         'no_useless_else' => true,
         'no_useless_return' => true,
         'php_unit_strict' => false,
+        // The default also turns a JSON-LD `@type` in a comment into `@var`.
+        'phpdoc_no_alias_tag' => ['replacements' => ['property-read' => 'property', 'property-write' => 'property', 'link' => 'see']],
         'phpdoc_order' => true,
         'semicolon_after_instruction' => true,
         'strict_comparison' => true,

@@ -12,6 +12,8 @@ use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
  * Refuses a request body that is not an object or an array. API Platform reads a string body as an
  * IRI and loads the resource it names. A relation inside the body may still be an IRI: that value
  * has a `deserialization_path`.
+ *
+ * @internal
  */
 final readonly class RequestBodyDenormalizer implements DenormalizerInterface
 {

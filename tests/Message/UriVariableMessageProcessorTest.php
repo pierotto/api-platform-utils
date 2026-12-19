@@ -56,6 +56,30 @@ final class UriVariableMessageProcessorTest extends TestCase
         self::assertSame($data, $this->process($data, new Delete(class: ArchiveBook::class)));
     }
 
+    public function testLoadedDataDoesNotReplaceTheInputClass(): void
+    {
+        foreach ([new Delete(input: ['class' => PurgeBook::class]), new Post(deserialize: false, input: ['class' => PurgeBook::class])] as $operation) {
+            $message = $this->process(new \stdClass(), $operation);
+
+            self::assertInstanceOf(PurgeBook::class, $message);
+            self::assertSame(5, $message->id);
+        }
+    }
+
+    public function testAnInstanceOfTheInputClassIsPassedOn(): void
+    {
+        $data = new PurgeBook();
+
+        self::assertSame($data, $this->process($data, new Delete(input: ['class' => PurgeBook::class])));
+    }
+
+    public function testABodyThatWasReadIsPassedOn(): void
+    {
+        $data = new \stdClass();
+
+        self::assertSame($data, $this->process($data, new Post(deserialize: true, input: ['class' => PurgeBook::class])));
+    }
+
     private function process(mixed $data, Operation $operation): mixed
     {
         $inner = new class implements ProcessorInterface {

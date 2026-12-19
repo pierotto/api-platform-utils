@@ -31,7 +31,7 @@ final readonly class NoCurrentRequestRule implements Rule
 
     public function processNode(Node $node, Scope $scope): array
     {
-        if (!$node->name instanceof Identifier || 'getcurrentrequest' !== $node->name->toLowerString() || !$this->apiLayer->contains($scope)) {
+        if (!$node->name instanceof Identifier || !\in_array($node->name->toLowerString(), ['getcurrentrequest', 'getmainrequest'], true) || !$this->apiLayer->contains($scope)) {
             return [];
         }
 
@@ -41,7 +41,7 @@ final readonly class NoCurrentRequestRule implements Rule
         }
 
         return [
-            RuleErrorBuilder::message('Do not call RequestStack::getCurrentRequest(), use ContextRequestParserFactory.')
+            RuleErrorBuilder::message('Do not take the request from RequestStack, use ContextRequestParserFactory.')
                 ->identifier('apiPlatformUtils.currentRequest')
                 ->build(),
         ];

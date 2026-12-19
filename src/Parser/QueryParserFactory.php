@@ -8,11 +8,13 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\Metadata\QueryParameterInterface;
 use ApiPlatform\State\ParameterNotFound;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 final readonly class QueryParserFactory
 {
     public function __construct(
         private ContextRequestParserFactory $contextRequestParserFactory,
+        private RequestStack $requestStack,
     ) {
     }
 
@@ -33,7 +35,7 @@ final readonly class QueryParserFactory
 
     public function createFromRequest(Request $request): QueryParser
     {
-        return new QueryParser($request->query->all());
+        return new QueryParser(QueryString::parse($request));
     }
 
     /**
@@ -45,6 +47,7 @@ final readonly class QueryParserFactory
         $values = [];
         $declared = [];
         $lists = [];
+        $groups = [];
 
         foreach ($operation->getParameters() ?? [] as $name => $parameter) {
             if (!$parameter instanceof QueryParameterInterface) {
@@ -54,8 +57,7 @@ final readonly class QueryParserFactory
             $key = $parameter->getKey() ?? $name;
             $declared[$key] = true;
 
-            $type = $parameter->getSchema()['type'] ?? null;
-            if (\in_array('array', (array) $type, true)) {
+            if (\in_array('array', (array) ($parameter->getSchema()['type'] ?? null), true)) {
                 $lists[$key] = true;
             }
 
@@ -66,14 +68,34 @@ final readonly class QueryParserFactory
             // `order[name]` is declared on its own, yet it is read as one key of `order`.
             if (1 === \preg_match('/^([^\[\]]+)\[([^\[\]]+)\]$/D', $key, $parts)) {
                 $declared[$parts[1]] = true;
-                $group = $values[$parts[1]] ?? [];
-                if (null !== $value && \is_array($group)) {
-                    $group[$parts[2]] = $value;
-                    $values[$parts[1]] = $group;
+                if (null !== $value) {
+                    $groups[$parts[1]][$parts[2]] = $value;
                 }
             }
         }
 
+        foreach ($groups as $name => $group) {
+            $whole = $values[$name] ?? [];
+            if (\is_array($whole)) {
+                $values[$name] = $whole + $this->inTheOrderOfTheQuery($name, $group);
+            }
+        }
+
         return new QueryParser($values, $lists, $declared, $operation->getName());
+    }
+
+    /**
+     * The operation keeps the order of the declaration, while the first key sent decides a sort.
+     *
+     * @param array<array-key, mixed> $group
+     *
+     * @return array<array-key, mixed>
+     */
+    private function inTheOrderOfTheQuery(int|string $name, array $group): array
+    {
+        $request = $this->requestStack->getCurrentRequest();
+        $sent = null === $request ? null : QueryString::parse($request)[$name] ?? null;
+
+        return \is_array($sent) ? \array_replace(\array_intersect_key($sent, $group), $group) : $group;
     }
 }

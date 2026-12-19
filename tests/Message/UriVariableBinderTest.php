@@ -8,7 +8,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Pierotto\ApiPlatformUtils\Exception\InvalidParameterException;
 use Pierotto\ApiPlatformUtils\Message\UriVariableBinder;
+use Pierotto\ApiPlatformUtils\Tests\Parser\Color;
+use Pierotto\ApiPlatformUtils\Tests\Parser\Priority;
 use Symfony\Component\Uid\Ulid;
+use Symfony\Component\Uid\Uuid;
 
 final class UriVariableBinderTest extends TestCase
 {
@@ -80,40 +83,135 @@ final class UriVariableBinderTest extends TestCase
         UriVariableBinder::bind($message, ['id' => ['a']]);
     }
 
-    public function testAnIdTheObjectGuardsIsLeftAlone(): void
+    #[DataProvider('provideLocked')]
+    public function testAPropertyThatCannotBeWrittenIsAMistakeWhateverItsValue(object $message): void
     {
-        $entity = new class {
-            public private(set) int $id = 1;
-            public static int $static = 1;
-            private int $hidden = 1;
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('$id is named after a URI variable, so it must be public and writable.');
 
-            public function hidden(): int
+        UriVariableBinder::bind($message, ['id' => '5']);
+    }
+
+    /**
+     * @return iterable<string, array{object}>
+     */
+    public static function provideLocked(): iterable
+    {
+        yield 'readonly with the same value' => [new ReadonlyMessage(5)];
+        yield 'readonly with another value' => [new ReadonlyMessage(9)];
+        yield 'private(set)' => [new class {
+            public private(set) ?int $id = null;
+        }];
+        yield 'protected(set)' => [new class {
+            public protected(set) ?int $id = null;
+        }];
+        yield 'protected' => [new class {
+            protected ?int $id = null;
+        }];
+        yield 'private' => [new class {
+            private int $id = 1;
+
+            public function id(): int
             {
-                return $this->hidden;
+                return $this->id;
+            }
+        }];
+        yield 'static' => [new class {
+            public static ?int $id = null;
+        }];
+        yield 'virtual' => [new class {
+            public int $id {
+                get => 1;
+            }
+        }];
+    }
+
+    public function testAPropertyWithASetHookIsWritable(): void
+    {
+        $message = new class {
+            public int $written = 0;
+
+            public string $id {
+                get => (string) $this->written;
+                set(int|string $value) {
+                    $this->written = (int) $value;
+                }
             }
         };
 
-        UriVariableBinder::bind($entity, ['id' => '5', 'hidden' => '5', 'static' => '5']);
-
-        self::assertSame(1, $entity->id);
-        self::assertSame(1, $entity->hidden());
-        self::assertSame(1, $entity::$static);
-    }
-
-    public function testAReadonlyPropertyWithTheSameValueIsFine(): void
-    {
-        $message = new ReadonlyMessage(5);
-
         UriVariableBinder::bind($message, ['id' => '5']);
 
-        self::assertSame(5, $message->id);
+        self::assertSame(5, $message->written);
     }
 
-    public function testAReadonlyPropertyWithAnotherValueIsAMistake(): void
+    public function testTextIsConvertedToTheTypeOfTheProperty(): void
+    {
+        $message = new TypedMessage();
+        $uuid = '0190b5a4-7c1e-7d3a-9f00-1234567890ab';
+
+        UriVariableBinder::bind($message, [
+            'uuid' => $uuid,
+            'uuidV7' => $uuid,
+            'ulid' => self::ULID,
+            'color' => 'red',
+            'priority' => '2',
+            'float' => '5.5',
+            'bool' => 'false',
+            'intOrString' => '5',
+            'uuidOrString' => 'abc',
+        ]);
+
+        self::assertEquals(Uuid::fromString($uuid), $message->uuid);
+        self::assertEquals(Uuid::fromString($uuid), $message->uuidV7);
+        self::assertEquals(Ulid::fromString(self::ULID), $message->ulid);
+        self::assertSame(Color::Red, $message->color);
+        self::assertSame(Priority::High, $message->priority);
+        self::assertSame(5.5, $message->float);
+        self::assertFalse($message->bool);
+        self::assertSame('5', $message->intOrString);
+        self::assertSame('abc', $message->uuidOrString);
+    }
+
+    #[DataProvider('provideMalformed')]
+    public function testAMalformedValueIsRefused(string $property, mixed $value): void
+    {
+        $this->expectException(InvalidParameterException::class);
+
+        UriVariableBinder::bind(new TypedMessage(), [$property => $value]);
+    }
+
+    /**
+     * @return iterable<string, array{string, mixed}>
+     */
+    public static function provideMalformed(): iterable
+    {
+        yield 'uuid' => ['uuid', 'abc'];
+        yield 'uuid of another version' => ['uuidV7', '9b2e1a4c-3f5d-4c6b-8a7e-1234567890ab'];
+        yield 'ulid' => ['ulid', 'abc'];
+        yield 'enum' => ['color', 'green'];
+        yield 'int enum' => ['priority', '3'];
+        yield 'float' => ['float', 'abc'];
+        yield 'bool' => ['bool', 'abc'];
+        yield 'text that is not UTF-8' => ['uuidOrString', "\xFF"];
+        yield 'text with a null byte' => ['uuidOrString', "a\0"];
+    }
+
+    #[DataProvider('provideUnsupported')]
+    public function testAnUnsupportedTypeIsAMistake(string $property): void
     {
         $this->expectException(\LogicException::class);
-        $this->expectExceptionMessage('must not be readonly');
+        $this->expectExceptionMessage('type');
 
-        UriVariableBinder::bind(new ReadonlyMessage(9), ['id' => '5']);
+        UriVariableBinder::bind(new TypedMessage(), [$property => '5']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideUnsupported(): iterable
+    {
+        yield 'object' => ['object'];
+        yield 'array' => ['array'];
+        yield 'date' => ['date'];
     }
 }

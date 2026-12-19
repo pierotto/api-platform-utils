@@ -9,6 +9,8 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * A paginator types its total as float, which {@see JsonLdEncoderFactory} would write as `8.0`.
+ *
+ * @internal
  */
 final readonly class IntegerTotalItemsNormalizer implements NormalizerInterface, NormalizerAwareInterface
 {
