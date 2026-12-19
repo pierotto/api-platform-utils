@@ -70,7 +70,7 @@ final class TestKernel extends Kernel
             'enable_docs' => false,
             'use_symfony_listeners' => $this->symfonyListeners,
             'serializer' => ['hydra_prefix' => false],
-            'mapping' => ['paths' => [__DIR__ . '/Resource']],
+            'mapping' => ['paths' => [__DIR__ . '/Resource', __DIR__ . '/config']],
         ]);
         $container->extension('api_platform_utils', $this->options);
 

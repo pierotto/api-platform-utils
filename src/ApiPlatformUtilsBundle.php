@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pierotto\ApiPlatformUtils;
 
 use ApiPlatform\Symfony\Messenger\Processor;
+use ApiPlatform\Validator\Metadata\Resource\Factory\ParameterValidationResourceMetadataCollectionFactory;
 use Pierotto\ApiPlatformUtils\DependencyInjection\CheckJsonLdFormatPass;
 use Pierotto\ApiPlatformUtils\Message\BodyIdentityDenormalizer;
 use Pierotto\ApiPlatformUtils\Message\UriVariableMessageProcessor;
@@ -22,6 +23,7 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
+use function Symfony\Component\DependencyInjection\Loader\Configurator\param;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
@@ -56,6 +58,10 @@ final class ApiPlatformUtilsBundle extends AbstractBundle
                 ->end()
                 ->booleanNode('strict_integer_ids')
                     ->info('Answer 404 to a malformed integer in the URL, such as 5abc, instead of reading it as 5.')
+                    ->defaultFalse()
+                ->end()
+                ->booleanNode('validate_yaml_parameters')
+                    ->info('Validate the query parameters of an operation configured in YAML against their schema.')
                     ->defaultFalse()
                 ->end()
             ->end();
@@ -100,6 +106,14 @@ final class ApiPlatformUtilsBundle extends AbstractBundle
         if (true === $config['strict_integer_ids']) {
             // Ahead of API Platform's own, which has -100: the first one that supports the value wins.
             $services->set(StrictIntegerUriVariableTransformer::class)->tag('api_platform.uri_variables.transformer', ['priority' => 100]);
+        }
+
+        if (true === $config['validate_yaml_parameters']) {
+            // API Platform's own copy runs before YAML is read, so those parameters never get their
+            // constraints. This one is the outermost and skips a parameter that already has some.
+            $services->set('pierotto_api_platform_utils.yaml_parameter_validation', ParameterValidationResourceMetadataCollectionFactory::class)
+                ->decorate('api_platform.metadata.resource.metadata_collection_factory', null, -5)
+                ->args([service('.inner'), service('api_platform.filter_locator'), param('api_platform.defaults.parameters')]);
         }
 
         if (true === $config['empty_body_as_object']) {

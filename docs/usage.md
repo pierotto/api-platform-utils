@@ -27,6 +27,7 @@ Every getter except `getSort` has an `OrNull` variant. A nested key is read by i
 |---|---|
 | `getId`, `getInt` | whole number; an id must be at least 1 |
 | `getIds`, `getStrings`, `getEnums` | comma-separated list, duplicates removed |
+| `getStringArray` | only an array (`urls[]=a&urls[]=a`), in the order it was sent, repeated items kept; a comma is part of the item. For text that may hold a comma, such as a URL, or when the number of items matters |
 | `getUuid`, `getUlid` | returns the `Uuid` or `Ulid` object |
 | `getString` | any text, trimmed; invalid UTF-8 and a null byte are malformed, here and in `getStrings` |
 | `getFloat`, `getDecimal` | `5.25`; a decimal stays a string and keeps its precision |
@@ -49,7 +50,7 @@ Every getter except `getSort` has an `OrNull` variant. A nested key is read by i
 
 - The 400 names the parameter only, needs no entry in `exception_to_status` and is English. Need a 404 or a translated 422 for a required parameter? Read it with `OrNull` and throw your own.
 - `getSort` with an unknown column or an empty direction uses the default order. A malformed direction is a 400.
-- With `createFromOperation` a list may also come as `ids[]=1&ids[]=2`, if the declared schema is an `array`. Whatever the schema forbids is a 422 from API Platform, before your code runs.
+- With `createFromOperation` a list may also come as `ids[]=1&ids[]=2`, if the declared schema is an `array`. API Platform turns the schema into a 422 before your code runs, but only its main keywords (`minimum`, `maximum`, `pattern`, `enum`, `minItems`, `maxItems`…) and not `items`. For an operation configured in YAML it validates nothing at all without `validate_yaml_parameters`.
 
 **Integer ids:** API Platform casts a URI variable linked to an `int` identifier itself, before any helper sees it: `/books/5abc` arrives as `5` and `/books/abc` as `0`, so a `DELETE` could remove another record than the URL names. Turn on `strict_integer_ids` and such a URL is a 404.
 
@@ -75,6 +76,7 @@ api_platform_utils:
     preserve_zero_fraction: true
     empty_body_as_object: true
     strict_integer_ids: true
+    validate_yaml_parameters: true
 ```
 
 | Option | Effect | Watch out |
@@ -84,6 +86,7 @@ api_platform_utils:
 | `preserve_zero_fraction` | JSON-LD writes `5.0` instead of `5`; `totalItems` stays an integer | needs the `jsonld` format; strict clients and snapshot tests |
 | `empty_body_as_object` | POST, PUT and PATCH with an empty body and no `Content-Type`, or a JSON one, are read as `{}`; required fields still give a 422 | see below |
 | `strict_integer_ids` | 404 for anything but digits in a URI variable linked to an `int` property, also in an IRI in the body | `0` still passes; a variable that links to no typed property is not covered, and neither is a plain Symfony controller. Where `/books/{id}` could swallow `/books/export`, the route still needs its own `requirements` |
+| `validate_yaml_parameters` | the `schema` and `required` of a query parameter declared in YAML are validated, a violation is a 422 | API Platform ignores them today, so every declared `enum`, `pattern` or `maximum` starts to apply: check them against what the clients send. If you register a second `ParameterValidationResourceMetadataCollectionFactory` yourself, remove it |
 
 **`empty_body_as_object` and CSRF:** a required `Content-Type` stops a foreign site from sending a simple cross-site request. Turn the option on only if the cookies that sign a user in are `SameSite=Lax` or `Strict`. The same holds for every operation with `deserialize: false`, with or without the option. A non-empty body without a `Content-Type` is still a 415.
 

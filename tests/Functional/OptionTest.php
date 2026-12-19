@@ -33,6 +33,7 @@ final class OptionTest extends ApiTestCase
             BodyIdentityDenormalizer::class,
             EmptyBodyProvider::class,
             StrictIntegerUriVariableTransformer::class,
+            'pierotto_api_platform_utils.yaml_parameter_validation',
             IntegerTotalItemsNormalizer::class,
             RequestBodyDenormalizer::class,
             'pierotto_api_platform_utils.jsonld_encoder',
@@ -45,6 +46,7 @@ final class OptionTest extends ApiTestCase
             'preserve_zero_fraction' => true,
             'empty_body_as_object' => true,
             'strict_integer_ids' => true,
+            'validate_yaml_parameters' => true,
         ]))));
     }
 

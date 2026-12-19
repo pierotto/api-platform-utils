@@ -16,6 +16,44 @@ final class QueryParserTest extends TestCase
     private const string UUID = '0190b5a4-7c1e-7d3a-9f00-1234567890ab';
     private const string ULID = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
 
+    public function testAStringArrayIsReadAsItWasSent(): void
+    {
+        $query = new QueryParser(['urls' => [' b,c ', 'a', 'b,c'], 'empty' => [], 'blank' => '', 'filter' => ['urls' => ['a']]]);
+
+        self::assertSame(['b,c', 'a', 'b,c'], $query->getStringArray('urls'));
+        self::assertSame(['b,c', 'a', 'b,c'], $query->getStringArrayOrNull('urls[]'));
+        self::assertSame(['a'], $query->getStringArray('filter[urls][]'));
+        foreach (['missing', 'missing[]', 'empty', 'blank'] as $key) {
+            self::assertNull($query->getStringArrayOrNull($key));
+        }
+
+        $this->expectException(InvalidParameterException::class);
+        $query->getStringArray('missing[]');
+    }
+
+    #[DataProvider('provideInvalidStringArrays')]
+    public function testAnInvalidStringArrayIsRefused(mixed $value): void
+    {
+        $this->expectException(InvalidParameterException::class);
+        $this->expectExceptionMessage('Parameter "urls[]" has an invalid value.');
+
+        new QueryParser(['urls' => $value])->getStringArrayOrNull('urls[]');
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function provideInvalidStringArrays(): iterable
+    {
+        yield 'text' => ['a'];
+        yield 'empty item' => [['a', '']];
+        yield 'blank item' => [['a', ' ']];
+        yield 'null byte' => [["a\0"]];
+        yield 'invalid UTF-8' => [["\xFF"]];
+        yield 'nested array' => [[['a']]];
+        yield 'named key' => [['a' => 'b']];
+    }
+
     /**
      * @param \Closure(QueryParser): mixed $required
      * @param \Closure(QueryParser): mixed $optional
