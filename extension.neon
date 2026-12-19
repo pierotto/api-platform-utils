@@ -1,0 +1,23 @@
+parameters:
+    apiPlatformUtils:
+        paths:
+            - '*/Infrastructure/Api/*'
+        excludePaths: []
+
+parametersSchema:
+    apiPlatformUtils: structure([
+        paths: listOf(string())
+        excludePaths: listOf(string())
+    ])
+
+services:
+    -
+        class: Pierotto\ApiPlatformUtils\PHPStan\ApiLayer
+        arguments:
+            paths: %apiPlatformUtils.paths%
+            excludePaths: %apiPlatformUtils.excludePaths%
+
+rules:
+    - Pierotto\ApiPlatformUtils\PHPStan\NoRawContextAccessRule
+    - Pierotto\ApiPlatformUtils\PHPStan\NoRawRequestQueryRule
+    - Pierotto\ApiPlatformUtils\PHPStan\NoCurrentRequestRule
