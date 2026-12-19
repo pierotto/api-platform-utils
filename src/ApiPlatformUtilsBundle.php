@@ -16,6 +16,7 @@ use Pierotto\ApiPlatformUtils\Serializer\IntegerTotalItemsNormalizer;
 use Pierotto\ApiPlatformUtils\Serializer\JsonLdEncoderFactory;
 use Pierotto\ApiPlatformUtils\Serializer\RequestBodyDenormalizer;
 use Pierotto\ApiPlatformUtils\State\EmptyBodyProvider;
+use Pierotto\ApiPlatformUtils\State\StrictIntegerUriVariableTransformer;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -51,6 +52,10 @@ final class ApiPlatformUtilsBundle extends AbstractBundle
                 ->end()
                 ->booleanNode('empty_body_as_object')
                     ->info('Read a POST, PUT or PATCH without any body as {}. Needs SameSite=Lax or Strict on the cookies that sign a user in.')
+                    ->defaultFalse()
+                ->end()
+                ->booleanNode('strict_integer_ids')
+                    ->info('Answer 404 to a malformed integer in the URL, such as 5abc, instead of reading it as 5.')
                     ->defaultFalse()
                 ->end()
             ->end();
@@ -90,6 +95,11 @@ final class ApiPlatformUtilsBundle extends AbstractBundle
             $services->set(IntegerTotalItemsNormalizer::class)
                 ->decorate('api_platform.hydra.normalizer.collection')
                 ->args([service('.inner')]);
+        }
+
+        if (true === $config['strict_integer_ids']) {
+            // Ahead of API Platform's own, which has -100: the first one that supports the value wins.
+            $services->set(StrictIntegerUriVariableTransformer::class)->tag('api_platform.uri_variables.transformer', ['priority' => 100]);
         }
 
         if (true === $config['empty_body_as_object']) {

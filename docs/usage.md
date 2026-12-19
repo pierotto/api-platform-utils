@@ -51,7 +51,7 @@ Every getter except `getSort` has an `OrNull` variant. A nested key is read by i
 - `getSort` with an unknown column or an empty direction uses the default order. A malformed direction is a 400.
 - With `createFromOperation` a list may also come as `ids[]=1&ids[]=2`, if the declared schema is an `array`. Whatever the schema forbids is a 422 from API Platform, before your code runs.
 
-**Integer ids:** API Platform casts a URI variable linked to an `int` identifier itself, before any helper sees it: `/books/5abc` arrives as `5` and `/books/abc` as `0`. `getInt` refuses the `0`, but a message gets it as its id. Add `requirements: ['id' => '\d+']` to the operation where it matters.
+**Integer ids:** API Platform casts a URI variable linked to an `int` identifier itself, before any helper sees it: `/books/5abc` arrives as `5` and `/books/abc` as `0`, so a `DELETE` could remove another record than the URL names. Turn on `strict_integer_ids` and such a URL is a 404.
 
 ## Messages
 
@@ -74,6 +74,7 @@ api_platform_utils:
     reject_scalar_body: true
     preserve_zero_fraction: true
     empty_body_as_object: true
+    strict_integer_ids: true
 ```
 
 | Option | Effect | Watch out |
@@ -82,6 +83,7 @@ api_platform_utils:
 | `reject_scalar_body` | 400 for a body that is not an object or an array; API Platform reads a string as an IRI and loads that resource | relations inside the body may still be IRIs |
 | `preserve_zero_fraction` | JSON-LD writes `5.0` instead of `5`; `totalItems` stays an integer | needs the `jsonld` format; strict clients and snapshot tests |
 | `empty_body_as_object` | POST, PUT and PATCH with an empty body and no `Content-Type`, or a JSON one, are read as `{}`; required fields still give a 422 | see below |
+| `strict_integer_ids` | 404 for anything but digits in a URI variable linked to an `int` property, also in an IRI in the body | `0` still passes; a variable that links to no typed property is not covered, and neither is a plain Symfony controller. Where `/books/{id}` could swallow `/books/export`, the route still needs its own `requirements` |
 
 **`empty_body_as_object` and CSRF:** a required `Content-Type` stops a foreign site from sending a simple cross-site request. Turn the option on only if the cookies that sign a user in are `SameSite=Lax` or `Strict`. The same holds for every operation with `deserialize: false`, with or without the option. A non-empty body without a `Content-Type` is still a 415.
 

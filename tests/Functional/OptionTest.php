@@ -12,6 +12,7 @@ use Pierotto\ApiPlatformUtils\Serializer\IntegerTotalItemsNormalizer;
 use Pierotto\ApiPlatformUtils\Serializer\JsonLdEncoderFactory;
 use Pierotto\ApiPlatformUtils\Serializer\RequestBodyDenormalizer;
 use Pierotto\ApiPlatformUtils\State\EmptyBodyProvider;
+use Pierotto\ApiPlatformUtils\State\StrictIntegerUriVariableTransformer;
 use Pierotto\ApiPlatformUtils\Tests\Functional\App\Resource\Greedy;
 use Pierotto\ApiPlatformUtils\Tests\Functional\App\Resource\PlainNote;
 use Pierotto\ApiPlatformUtils\Tests\Functional\App\Resource\RefreshCatalogue;
@@ -31,6 +32,7 @@ final class OptionTest extends ApiTestCase
         $optional = [
             BodyIdentityDenormalizer::class,
             EmptyBodyProvider::class,
+            StrictIntegerUriVariableTransformer::class,
             IntegerTotalItemsNormalizer::class,
             RequestBodyDenormalizer::class,
             'pierotto_api_platform_utils.jsonld_encoder',
@@ -42,6 +44,7 @@ final class OptionTest extends ApiTestCase
             'reject_scalar_body' => true,
             'preserve_zero_fraction' => true,
             'empty_body_as_object' => true,
+            'strict_integer_ids' => true,
         ]))));
     }
 
@@ -239,6 +242,57 @@ final class OptionTest extends ApiTestCase
         $this->assertStatus(415, $this->request('POST', '/catalogue/refresh', '', 'multipart/form-data; boundary=x'));
         $this->assertStatus(415, $this->request('POST', '/catalogue/refresh', '', 'application/x-www-form-urlencoded'));
         self::assertSame([], $this->handledMessages());
+    }
+
+    #[DataProvider('provideModes')]
+    public function testAMalformedIntegerInTheUrlIsNotFound(bool $symfonyListeners): void
+    {
+        $this->boot(['strict_integer_ids' => true], $symfonyListeners);
+
+        foreach (['5abc', 'abc', '-5', '+5', '5-0', '5%20', '%205', '5%00', '5%0A', '99999999999999999999'] as $id) {
+            $this->assertStatus(404, $this->request('GET', '/books/' . $id));
+            $this->assertStatus(404, $this->request('PUT', '/books/' . $id, '{"title": "New"}', self::JSON_LD));
+            $this->assertStatus(404, $this->request('PATCH', '/books/' . $id, '{"title": "New"}', self::MERGE_PATCH));
+            $this->assertStatus(404, $this->request('DELETE', '/books/' . $id));
+            $this->assertStatus(404, $this->request('DELETE', '/books/' . $id . '/purge'));
+            $this->assertStatus(404, $this->request('POST', '/books/' . $id . '/archive'));
+        }
+
+        self::assertSame([], $this->handledMessages());
+    }
+
+    #[DataProvider('provideModes')]
+    public function testAValidIdentifierIsNotAffected(bool $symfonyListeners): void
+    {
+        $this->boot(['strict_integer_ids' => true], $symfonyListeners);
+
+        $book = $this->request('GET', '/books/5');
+        $this->assertStatus(200, $book);
+        self::assertSame('/books/5', $this->json($book)['@id']);
+        $this->assertStatus(200, $this->request('GET', '/shelves/01ARZ3NDEKTSV4RRFFQ69G5FAV'));
+        $this->assertStatus(204, $this->request('DELETE', '/books/5'));
+        self::assertCount(1, $this->handledMessages());
+    }
+
+    #[DataProvider('provideModes')]
+    public function testAMalformedUlidNeverLeavesAMessageWithoutItsId(bool $symfonyListeners): void
+    {
+        $this->boot([], $symfonyListeners);
+
+        $this->assertStatus(404, $this->request('PUT', '/shelves/abc', '{}', self::JSON_LD));
+        self::assertSame([], $this->handledMessages());
+        $this->assertStatus(202, $this->request('PUT', '/shelves/01ARZ3NDEKTSV4RRFFQ69G5FAV', '{}', self::JSON_LD));
+        self::assertCount(1, $this->handledMessages());
+    }
+
+    public function testAnIriInTheBodyNamesNoOtherRecord(): void
+    {
+        $this->boot(['strict_integer_ids' => true]);
+
+        $this->assertStatus(404, $this->request('POST', '/reviews', '{"book": "/books/7abc"}', self::JSON_LD));
+        self::assertSame([], $this->handledMessages());
+        $this->assertStatus(202, $this->request('POST', '/reviews', '{"book": "/books/7"}', self::JSON_LD));
+        self::assertSame(7, $this->reviewedBookId());
     }
 
     /**
