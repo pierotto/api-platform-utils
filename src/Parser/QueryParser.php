@@ -119,6 +119,40 @@ final readonly class QueryParser
         return $this->parseList($key, ValueParser::text(...));
     }
 
+    /**
+     * An array in the query (`urls[]=…`), read as it was sent: the order and the repeated items stay
+     * and a comma splits nothing. Plain text is refused.
+     *
+     * @return non-empty-list<non-empty-string>
+     */
+    public function getStringArray(string $key): array
+    {
+        return $this->getStringArrayOrNull($key) ?? throw InvalidParameterException::missing($key);
+    }
+
+    /**
+     * @return non-empty-list<non-empty-string>|null
+     */
+    public function getStringArrayOrNull(string $key): ?array
+    {
+        return $this->parse($key, static function (mixed $value): ?array {
+            if (!\is_array($value) || !\array_is_list($value)) {
+                return null;
+            }
+
+            $items = [];
+            foreach ($value as $item) {
+                $item = ValueParser::text(self::trim($item));
+                if (null === $item) {
+                    return null;
+                }
+                $items[] = $item;
+            }
+
+            return [] === $items ? null : $items;
+        });
+    }
+
     public function getInt(string $key): int
     {
         return $this->getIntOrNull($key) ?? throw InvalidParameterException::missing($key);
@@ -344,10 +378,16 @@ final readonly class QueryParser
     }
 
     /**
-     * `date[after]` is the key `after` of the array `date`.
+     * `date[after]` is the key `after` of the array `date`, and `urls[]` is the array `urls`.
      */
     private function readNested(string $key): mixed
     {
+        if (\str_ends_with($key, '[]')) {
+            $key = \substr($key, 0, -2);
+
+            return $this->values[$key] ?? $this->readNested($key);
+        }
+
         if (1 !== \preg_match('/^([^\[\]]+)((?:\[[^\[\]]+\])+)$/D', $key, $parts)) {
             return null;
         }

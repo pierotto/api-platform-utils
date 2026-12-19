@@ -1,0 +1,12 @@
+resources:
+    Pierotto\ApiPlatformUtils\Tests\Functional\App\YamlProbe:
+        operations:
+            yaml_probe:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /yaml-probe
+                provider: Pierotto\ApiPlatformUtils\Tests\Functional\App\Service\YamlProbeProvider
+                parameters:
+                    'urls[]':
+                        schema: { type: array, maxItems: 3, items: { type: string } }
+                    limit:
+                        schema: { type: integer, maximum: 50 }
