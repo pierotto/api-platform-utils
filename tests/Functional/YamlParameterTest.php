@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Pierotto\ApiPlatformUtils\Tests\Functional;
 
+use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Pierotto\ApiPlatformUtils\Tests\Functional\App\YamlProbe;
+use Psr\Cache\CacheItemPoolInterface;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 
 final class YamlParameterTest extends ApiTestCase
 {
@@ -57,6 +61,35 @@ final class YamlParameterTest extends ApiTestCase
         // The schema declared in YAML wins over the one of the filter.
         $this->assertStatus(422, $this->request('GET', '/yaml-probe?order[own]=asc'));
         $this->assertStatus(200, $this->request('GET', '/yaml-probe?order[own]=up'));
+    }
+
+    public function testTheSchemaOfTheFilterIsTakenWithoutADeprecation(): void
+    {
+        $container = $this->boot(['validate_yaml_parameters' => true])->getContainer()->get('test.service_container');
+        self::assertInstanceOf(ContainerInterface::class, $container);
+        $cache = $container->get('api_platform.cache.metadata.resource_collection');
+        self::assertInstanceOf(CacheItemPoolInterface::class, $cache);
+        $factory = $container->get('api_platform.metadata.resource.metadata_collection_factory');
+        self::assertInstanceOf(ResourceMetadataCollectionFactoryInterface::class, $factory);
+
+        // The metadata of an earlier run would hide the deprecation.
+        $cache->clear();
+        // PHPUnit drops a deprecation that one vendor package triggers in another.
+        $deprecations = [];
+        \set_error_handler(static function (int $type, string $message) use (&$deprecations): bool {
+            $deprecations[] = $message;
+
+            return true;
+        }, \E_USER_DEPRECATED);
+        try {
+            $parameters = $factory->create(YamlProbe::class)->getOperation('yaml_probe')->getParameters();
+        } finally {
+            \restore_error_handler();
+        }
+
+        self::assertSame([], $deprecations);
+        self::assertSame(['type' => 'string', 'enum' => ['asc', 'desc']], $parameters?->get('order[title]')?->getSchema());
+        self::assertSame(['type' => 'string', 'enum' => ['up', 'down']], $parameters->get('order[own]')?->getSchema());
     }
 
     #[DataProvider('provideModes')]

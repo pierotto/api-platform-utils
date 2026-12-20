@@ -14,7 +14,7 @@ A missing value is `null`, a malformed one is a 400. It is never dropped in sile
 
 ## Requirements
 
-PHP 8.5, Symfony 8.1 or later, API Platform 5.0.14 or later.
+PHP 8.5, Symfony 8.1 or later, API Platform 5.1 or later.
 
 ## Installation
 
