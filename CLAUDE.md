@@ -12,7 +12,7 @@ Public Symfony bundle with shared helpers for API Platform. Behaviour is describ
 
 ## Commands
 
-There is no CI on pull requests. Run everything locally before opening one; PHP runs in Docker only:
+CI runs the tests, PHPStan and the coding standard on every pull request, with the oldest and the newest supported Symfony. Run them locally before opening one; PHP runs in Docker only:
 
 ```bash
 docker build -t api-platform-utils-php .

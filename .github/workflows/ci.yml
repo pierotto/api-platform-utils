@@ -12,8 +12,15 @@ concurrency:
 
 jobs:
   checks:
+    name: Symfony ${{ matrix.symfony }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        symfony: ['8.1.*', '8.*']
+    env:
+      SYMFONY_REQUIRE: ${{ matrix.symfony }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -22,8 +29,10 @@ jobs:
         with:
           php-version: '8.5'
           coverage: none
+          tools: flex
       - run: composer validate --strict
       - run: composer update --no-interaction --no-progress
+      - run: composer show 'symfony/*'
       - run: composer test
       - run: composer phpstan -- --no-progress
       - run: composer cs
